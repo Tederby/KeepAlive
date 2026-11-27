@@ -3,6 +3,7 @@
 #include "core/config.hpp"
 #include "core/state_machine.hpp"
 #include "platform/platform_interfaces.hpp"
+#include "platform/win32/system_info.hpp"
 #include "platform/win32/tray_icon.hpp"
 #include "platform/win32/ui_theme.hpp"
 #include "platform/win32/win32_raii.hpp"
@@ -107,6 +108,7 @@ private:
 
     core::PolicyDecision current_decision_{};
     core::PowerSnapshot last_power_{};
+    HostSystemInfo host_info_{};
     std::string last_telemetry_sig_;
 
     UiPalette palette_{};

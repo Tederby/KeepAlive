@@ -575,6 +575,7 @@ void MainWindow::AttachHoverSubclass(HWND ctrl) {
 
 bool MainWindow::Create(bool start_minimized) {
     taskbar_created_msg_ = RegisterWindowMessageW(L"TaskbarCreated");
+    host_info_ = QueryHostSystemInfo();
     RefreshThemeResources();
 
     WNDCLASSEXW wc{};
@@ -591,7 +592,7 @@ bool MainWindow::Create(bool start_minimized) {
     hwnd_ = CreateWindowExW(
         0,
         kMainWindowClass,
-        L"KEEPALIVE // CC6 GUARD",
+        L"KEEPALIVE // CPU GUARD",
         style,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
@@ -802,8 +803,12 @@ void MainWindow::PaintWindow(HDC hdc) {
         }
     };
 
-    // MOD.01 // LIVE TELEMETRY
-    draw_module_frame(10, 10, 464, 148, L"MOD.01 // LIVE TELEMETRY", L"ZEN2 CC6 GUARD // REV 0.2", true);
+    // MOD.01 // LIVE TELEMETRY with real detected CPU brand and core topology
+    const std::wstring cpu_header =
+        Utf8ToWide(host_info_.cpu_brand_short) + L" // " +
+        std::to_wstring(host_info_.physical_cores) + L"C/" +
+        std::to_wstring(host_info_.logical_threads) + L"T";
+    draw_module_frame(10, 10, 464, 148, L"MOD.01 // TELEMETRY", cpu_header.c_str(), true);
 
     // Recessed LCD telemetry well inside MOD.01
     RECT lcd{Scale(20), Scale(40), Scale(464), Scale(104)};
@@ -878,8 +883,10 @@ void MainWindow::PaintWindow(HDC hdc) {
     SelectObject(mem_dc, font_mono_xs_.Get());
     SetTextColor(mem_dc, palette_.ink_secondary);
 
-    const std::wstring col1 = L"CORES: " + std::to_wstring(worker_pool_.CoreCount()) + L"/" +
-                              std::to_wstring(worker_pool_.CoreCount());
+    const uint32_t total_threads = worker_pool_.CoreCount();
+    const std::wstring col1 = current_decision_.active
+        ? (L"THREADS: " + std::to_wstring(total_threads) + L"/" + std::to_wstring(total_threads) + L" ON")
+        : (L"THREADS: 0/" + std::to_wstring(total_threads) + L" IDLE");
     const std::wstring col2 = last_power_.on_ac_power
         ? L"PWR: AC ONLINE"
         : (L"PWR: DC " + std::to_wstring(last_power_.battery_percent) + L"%");
@@ -932,10 +939,15 @@ void MainWindow::PaintWindow(HDC hdc) {
     DrawRegistrationCrosshair(mem_dc, Scale(10), Scale(385), Scale(2), palette_.border_strong);
     DrawRegistrationCrosshair(mem_dc, Scale(474), Scale(385), Scale(2), palette_.border_strong);
 
+#ifndef KEEPALIVE_VERSION_STRING
+#define KEEPALIVE_VERSION_STRING "0.2.0"
+#endif
+    const std::wstring footer_meta =
+        L"v" + Utf8ToWide(KEEPALIVE_VERSION_STRING) + L" // PID " + std::to_wstring(host_info_.process_id);
     SelectObject(mem_dc, font_mono_xs_.Get());
     SetTextColor(mem_dc, palette_.ink_dim);
     RECT stamp{Scale(234), Scale(582), Scale(384), Scale(622)};
-    DrawTextW(mem_dc, L"USER-MODE // NO-DRV", -1, &stamp, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(mem_dc, footer_meta.c_str(), -1, &stamp, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
     SelectObject(mem_dc, old_font);
 

@@ -49,6 +49,7 @@ if (WIN32)
         src/platform/win32/power_monitor.cpp
         src/platform/win32/process_monitor.cpp
         src/platform/win32/startup_shortcut.cpp
+        src/platform/win32/system_info.cpp
         src/platform/win32/tray_icon.cpp
         src/platform/win32/main_window.cpp
         resources/app.rc
@@ -65,6 +66,7 @@ if (WIN32)
         NOMINMAX
         WINVER=0x0A00
         _WIN32_WINNT=0x0A00
+        KEEPALIVE_VERSION_STRING="${PROJECT_VERSION}"
     )
 
     target_link_libraries(keepalive PRIVATE
@@ -90,6 +92,7 @@ if (WIN32)
             -Wl,-Bstatic
             -lwinpthread
             -Wl,-Bdynamic
+            $<$<CONFIG:Release>:-s>
         )
     endif()
 endif()

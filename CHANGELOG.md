@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to KeepAlive are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-27
+
+### Added
+- Native Win32 Utilitarian / Industrial Apparatus UI with double-buffered GDI painting, custom owner-draw rocker switches, segmented workload selector, live Dark/Light system theme switching (`WM_SETTINGCHANGE` and `DwmSetWindowAttribute`), and Per-Monitor V2 `WM_DPICHANGED` dynamic layout rescaling.
+- Live host CPU brand detection (via user-mode CPUID) and physical/logical core topology (`<CPU> // <P>C/<L>T`) in `MOD.01` telemetry header, live active/idle worker thread count, and version/PID telemetry stamp in the footer (`src/platform/win32/system_info.*`).
+- Searchable Process Picker modal that sorts processes with visible windows (`[APP]`) ahead of background processes (`[BG ]`) without calling `OpenProcess`.
+- Timed Pause (`15m`, `30m`, `1h`, and cancel) in both the control panel and system tray menu, backed by `PauseReason::TimedPause` in the deterministic core state machine.
+- Opt-in **Start with Windows** toggle (`src/platform/win32/startup_shortcut.*`) creating or removing `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\KeepAlive.lnk` with zero Registry writes (default `OFF`).
+- Optional global hotkey (`Ctrl+Alt+K`) backed by `RegisterHotKey` (`enable_hotkey`, default `false`).
+- `PauseReason::SystemSuspend` handling on `PBT_APMSUSPEND` and clean shutdown handling on `WM_ENDSESSION`.
+- `TaskbarCreated` tray icon recovery when `explorer.exe` restarts.
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`), automated Release workflow (`.github/workflows/release.yml`), auto-release category config (`.github/release.yml`), and public binary audit script (`scripts/audit_binary.ps1`).
+
+### Changed
+- Atomic `config.json` persistence via temporary `.tmp` write-and-replace and explicit error dialogs on malformed config load/reload.
+- Split scheduling priority to `BELOW_NORMAL_PRIORITY_CLASS` for the process while keeping worker threads at `THREAD_PRIORITY_IDLE` so UI, timer, and hotkeys remain responsive under heavy CPU load.
+- Cached lowercase UTF-16 whitelist entries inside `Win32ProcessMonitor` to eliminate per-poll heap allocations on the 300ms hot path.
+- Skipped redundant UI repaints while the window is hidden in the tray or telemetry has not changed.
+- Added Release-mode symbol stripping (`-s`) in `CMakeLists.txt` to reduce standalone `keepalive.exe` size.
+
+## [0.1.0] - 2026-11-27
+
+### Added
+- Initial C++20 OS-agnostic core (`src/core/`): portable JSON configuration, deterministic policy state machine, and scalar register-bound integer ALU workload compiled without AVX/AVX2/FMA.
+- Initial Windows 11 Win32 backend (`src/platform/win32/`): per-logical-core affinity worker pool with zero-CPU pause wait events, AC/DC power monitor, process whitelist and fullscreen D3D monitor, system tray icon, and minimalist native settings window.
+- Self-contained core unit test suite (`tests/test_core.cpp`) and technical documentation (`docs/`).
