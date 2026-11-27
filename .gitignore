@@ -1,0 +1,29 @@
+# Build outputs
+build/
+out/
+*.exe
+*.obj
+*.o
+*.a
+*.pdb
+*.ilk
+
+# Local runtime configuration generated next to binary
+config.json
+
+# Local personal diagnostic and forensic Markdown files
+FEDORA_HANDOFF.md
+INVESTIGATION_LOG.md
+KEEPALIVE_WORKAROUND_SPEC.md
+
+# Local AI agent workspace instructions and customizations
+AGENTS.md
+.agents/
+
+# Editor and OS metadata
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
