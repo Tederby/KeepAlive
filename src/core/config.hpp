@@ -19,6 +19,7 @@ struct Config {
     bool allow_on_battery = false;
     int battery_pause_below_percent = 25;
     bool start_minimized = false;
+    bool enable_hotkey = false;
     std::vector<std::string> game_whitelist;
 };
 

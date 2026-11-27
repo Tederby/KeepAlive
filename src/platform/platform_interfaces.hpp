@@ -27,6 +27,11 @@ public:
     virtual core::PowerSnapshot QueryPower() const = 0;
 };
 
+struct RunningProcessInfo {
+    std::string exe_name;
+    bool has_visible_window = false;
+};
+
 class IProcessMonitor {
 public:
     virtual ~IProcessMonitor() = default;
@@ -36,6 +41,9 @@ public:
 
     // Returns sorted, deduplicated executable names of currently running processes for UI picking.
     virtual std::vector<std::string> ListRunningProcesses() const = 0;
+
+    // Returns deduplicated running processes with visible-window apps sorted first.
+    virtual std::vector<RunningProcessInfo> ListRunningProcessesDetailed() const = 0;
 
     // Returns true if a fullscreen Direct3D application is currently active.
     virtual bool IsFullscreenD3DActive() const = 0;

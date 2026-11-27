@@ -7,19 +7,41 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <objbase.h>
 
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace {
 
-std::filesystem::path GetExecutableDirectory() {
-    wchar_t buffer[MAX_PATH] = {};
-    const DWORD len = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-    if (len == 0 || len >= MAX_PATH) {
-        return std::filesystem::current_path();
+std::filesystem::path GetExecutablePath() {
+    std::vector<wchar_t> buffer(MAX_PATH, L'\0');
+    while (buffer.size() <= 32768) {
+        const DWORD len = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (len == 0) {
+            return {};
+        }
+        if (len < buffer.size()) {
+            return std::filesystem::path(buffer.data(), buffer.data() + len);
+        }
+        buffer.resize(buffer.size() * 2, L'\0');
     }
-    return std::filesystem::path(buffer).parent_path();
+    return {};
 }
+
+struct ScopedComInit {
+    bool initialized = false;
+    ScopedComInit() {
+        const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        initialized = SUCCEEDED(hr);
+    }
+    ~ScopedComInit() {
+        if (initialized) {
+            CoUninitialize();
+        }
+    }
+};
 
 } // namespace
 
@@ -38,14 +60,24 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         return 0;
     }
 
+    ScopedComInit com_guard;
+
     INITCOMMONCONTROLSEX icc{};
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_STANDARD_CLASSES;
     InitCommonControlsEx(&icc);
 
-    const std::filesystem::path config_path = GetExecutableDirectory() / "config.json";
+    const std::filesystem::path exe_path = GetExecutablePath();
+    const std::filesystem::path exe_dir = exe_path.empty()
+        ? std::filesystem::current_path()
+        : exe_path.parent_path();
+    const std::filesystem::path config_path = exe_dir / "config.json";
+
     core::Config cfg;
-    core::LoadOrCreateConfig(config_path, cfg, nullptr, nullptr);
+    std::string config_err;
+    if (!core::LoadOrCreateConfig(config_path, cfg, nullptr, &config_err) && config_err.empty()) {
+        config_err = "Failed to load config.json.";
+    }
 
     platform::win32::Win32WorkerPool worker_pool;
     if (!worker_pool.Start()) {
@@ -61,8 +93,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     platform::win32::MainWindow main_window(
         instance,
         show_existing_msg,
+        exe_path,
         config_path,
         std::move(cfg),
+        std::move(config_err),
         worker_pool,
         power_monitor,
         process_monitor);

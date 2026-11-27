@@ -12,6 +12,7 @@ KeepAlive stores its settings in a portable `config.json` located in the same di
   "allow_on_battery": false,
   "battery_pause_below_percent": 25,
   "start_minimized": false,
+  "enable_hotkey": false,
   "game_whitelist": [
     "osu!.exe",
     "RobloxPlayerBeta.exe",
@@ -34,7 +35,13 @@ KeepAlive stores its settings in a portable `config.json` located in the same di
 | `allow_on_battery` | boolean | `false` | When `false`, workers automatically pause whenever AC power is disconnected (`Paused: Battery`). |
 | `battery_pause_below_percent` | integer | `25` | Safety threshold (`0..100`) used when `allow_on_battery` is `true`; workers pause if battery charge drops below this percentage. |
 | `start_minimized` | boolean | `false` | When `true`, launches directly hidden in the System Tray without showing the settings window. |
+| `enable_hotkey` | boolean | `false` | When `true`, registers the global `Ctrl+Alt+K` hotkey via `RegisterHotKey` (no input hook) to toggle manual pause or cancel an active timed pause. |
 | `game_whitelist` | string array | See above | Case-insensitive list of executable filenames (e.g., `"osu!.exe"`). Whenever any listed executable is running, workers pause immediately and resume immediately upon exit. |
+
+## Atomic Saves and Startup Shortcut
+
+- `config.json` is written atomically via a temporary `.tmp` file before replacing the target file to prevent truncation on unexpected power loss.
+- The **Start with Windows (Opt-In)** switch in the UI is queried live from `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\KeepAlive.lnk` and is intentionally not stored in portable `config.json`.
 
 ## Editing Configuration
 

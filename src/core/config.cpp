@@ -110,6 +110,10 @@ public:
                 bool val = false;
                 if (!ParseBool(val, error_msg)) return false;
                 cfg.start_minimized = val;
+            } else if (key == "enable_hotkey") {
+                bool val = false;
+                if (!ParseBool(val, error_msg)) return false;
+                cfg.enable_hotkey = val;
             } else if (key == "game_whitelist") {
                 std::vector<std::string> list;
                 if (!ParseStringArray(list, error_msg)) return false;
@@ -337,6 +341,7 @@ Config DefaultConfig() {
     cfg.allow_on_battery = false;
     cfg.battery_pause_below_percent = 25;
     cfg.start_minimized = false;
+    cfg.enable_hotkey = false;
     cfg.game_whitelist = {
         "osu!.exe",
         "RobloxPlayerBeta.exe",
@@ -409,6 +414,7 @@ std::string SerializeConfig(const Config& cfg) {
     os << "  \"allow_on_battery\": " << (cfg.allow_on_battery ? "true" : "false") << ",\n";
     os << "  \"battery_pause_below_percent\": " << ClampInt(cfg.battery_pause_below_percent, 0, 100) << ",\n";
     os << "  \"start_minimized\": " << (cfg.start_minimized ? "true" : "false") << ",\n";
+    os << "  \"enable_hotkey\": " << (cfg.enable_hotkey ? "true" : "false") << ",\n";
     os << "  \"game_whitelist\": [\n";
     for (size_t i = 0; i < cfg.game_whitelist.size(); ++i) {
         os << "    \"" << EscapeJsonString(cfg.game_whitelist[i]) << "\"";
@@ -433,20 +439,42 @@ bool ParseConfig(std::string_view json_text, Config& out_cfg, std::string* error
 }
 
 bool SaveConfig(const std::filesystem::path& path, const Config& cfg, std::string* error_msg) {
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file.is_open()) {
-        if (error_msg != nullptr) {
-            *error_msg = "Failed to open config file for writing: " + path.string();
+    std::filesystem::path temp_path = path;
+    temp_path += ".tmp";
+
+    {
+        std::ofstream file(temp_path, std::ios::binary | std::ios::trunc);
+        if (!file.is_open()) {
+            if (error_msg != nullptr) {
+                *error_msg = "Failed to open temporary config file for writing: " + temp_path.string();
+            }
+            return false;
         }
-        return false;
+        const std::string content = SerializeConfig(cfg);
+        file.write(content.data(), static_cast<std::streamsize>(content.size()));
+        file.flush();
+        if (!file.good()) {
+            if (error_msg != nullptr) {
+                *error_msg = "Failed to write temporary config file: " + temp_path.string();
+            }
+            return false;
+        }
     }
-    const std::string content = SerializeConfig(cfg);
-    file.write(content.data(), static_cast<std::streamsize>(content.size()));
-    if (!file.good()) {
-        if (error_msg != nullptr) {
-            *error_msg = "Failed to write config file: " + path.string();
+
+    std::error_code ec;
+    std::filesystem::rename(temp_path, path, ec);
+    if (ec) {
+        std::error_code rm_ec;
+        std::filesystem::remove(path, rm_ec);
+        ec.clear();
+        std::filesystem::rename(temp_path, path, ec);
+        if (ec) {
+            std::filesystem::remove(temp_path, rm_ec);
+            if (error_msg != nullptr) {
+                *error_msg = "Failed to commit config file: " + ec.message();
+            }
+            return false;
         }
-        return false;
     }
     return true;
 }
@@ -479,6 +507,7 @@ bool LoadOrCreateConfig(
 
     std::ostringstream buffer;
     buffer << file.rdbuf();
+    out_cfg = DefaultConfig();
     return ParseConfig(buffer.str(), out_cfg, error_msg);
 }
 

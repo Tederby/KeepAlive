@@ -142,6 +142,7 @@ private:
 using UniqueFont = UniqueGdiObject<HFONT>;
 using UniqueBrush = UniqueGdiObject<HBRUSH>;
 using UniqueBitmap = UniqueGdiObject<HBITMAP>;
+using UniquePen = UniqueGdiObject<HPEN>;
 
 inline std::wstring Utf8ToWide(std::string_view utf8) {
     if (utf8.empty()) {

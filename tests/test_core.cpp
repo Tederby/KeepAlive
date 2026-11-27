@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -31,6 +32,7 @@ void TestDefaultConfigAndWhitelistHelpers() {
     EXPECT(cfg.allow_on_battery == false);
     EXPECT(cfg.battery_pause_below_percent == 25);
     EXPECT(cfg.start_minimized == false);
+    EXPECT(cfg.enable_hotkey == false);
     EXPECT(cfg.game_whitelist.size() == 7);
 
     // Case-insensitive duplicate rejection and full-path basename extraction
@@ -51,6 +53,7 @@ void TestConfigJsonRoundtripAndPartialParse() {
     original.allow_on_battery = true;
     original.battery_pause_below_percent = 30;
     original.start_minimized = true;
+    original.enable_hotkey = true;
     AddWhitelistEntry(original, "Custom Game.exe");
 
     std::string json = SerializeConfig(original);
@@ -63,6 +66,7 @@ void TestConfigJsonRoundtripAndPartialParse() {
     EXPECT(parsed.allow_on_battery == true);
     EXPECT(parsed.battery_pause_below_percent == 30);
     EXPECT(parsed.start_minimized == true);
+    EXPECT(parsed.enable_hotkey == true);
     EXPECT(parsed.game_whitelist.size() == original.game_whitelist.size());
     EXPECT(parsed.game_whitelist.back() == "Custom Game.exe");
 
@@ -86,11 +90,25 @@ void TestConfigJsonRoundtripAndPartialParse() {
 
     disk_cfg.allow_on_battery = true;
     EXPECT(SaveConfig(temp_path, disk_cfg, &err));
+    std::filesystem::path temp_tmp_path = temp_path;
+    temp_tmp_path += ".tmp";
+    EXPECT(!std::filesystem::exists(temp_tmp_path, ec));
 
     Config reloaded;
     EXPECT(LoadOrCreateConfig(temp_path, reloaded, &created_new, &err));
     EXPECT(created_new == false);
     EXPECT(reloaded.allow_on_battery == true);
+
+    // Malformed config returns false with error and populates safe defaults
+    {
+        std::ofstream bad(temp_path, std::ios::binary | std::ios::trunc);
+        bad << "{ broken json";
+    }
+    Config fallback_cfg;
+    err.clear();
+    EXPECT(LoadOrCreateConfig(temp_path, fallback_cfg, &created_new, &err) == false);
+    EXPECT(!err.empty());
+    EXPECT(fallback_cfg.game_whitelist.size() == 7);
 
     std::filesystem::remove(temp_path, ec);
     std::cout << "[PASS] TestConfigJsonRoundtripAndPartialParse\n";
@@ -109,10 +127,24 @@ void TestStateMachinePriorities() {
         EXPECT(FormatStatusText(d, 8) == "Active - 8/8 cores");
     }
 
-    // Manual pause overrides everything
+    // System suspend overrides manual pause and everything else
+    {
+        PolicyInput in;
+        in.system_suspended = true;
+        in.manual_pause = true;
+        in.timed_pause_remaining_sec = 900;
+        in.matched_game_exe = "osu!.exe";
+        PolicyDecision d = EvaluatePolicy(cfg, in);
+        EXPECT(d.active == false);
+        EXPECT(d.reason == PauseReason::SystemSuspend);
+        EXPECT(FormatStatusText(d, 8) == "Paused: Suspending");
+    }
+
+    // Manual pause overrides timed pause and game whitelist
     {
         PolicyInput in;
         in.manual_pause = true;
+        in.timed_pause_remaining_sec = 600;
         in.matched_game_exe = "osu!.exe";
         in.fullscreen_d3d_active = true;
         in.power.on_ac_power = false;
@@ -120,6 +152,19 @@ void TestStateMachinePriorities() {
         EXPECT(d.active == false);
         EXPECT(d.reason == PauseReason::Manual);
         EXPECT(FormatStatusText(d, 8) == "Paused: Manual");
+    }
+
+    // Timed pause overrides game whitelist & formats MM:SS
+    {
+        PolicyInput in;
+        in.timed_pause_remaining_sec = 905;
+        in.matched_game_exe = "osu!.exe";
+        in.power.on_ac_power = true;
+        PolicyDecision d = EvaluatePolicy(cfg, in);
+        EXPECT(d.active == false);
+        EXPECT(d.reason == PauseReason::TimedPause);
+        EXPECT(d.detail == "15:05");
+        EXPECT(FormatStatusText(d, 8) == "Paused: Timed (15:05)");
     }
 
     // Game whitelist beats fullscreen & battery

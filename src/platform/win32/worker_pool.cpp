@@ -15,8 +15,9 @@ bool Win32WorkerPool::Start() {
         return true;
     }
 
-    // Lowest process priority so interactive apps always preempt workers.
-    SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
+    // Keep the process at BELOW_NORMAL so the UI, poll timer, and hotkeys stay
+    // responsive under heavy load while each worker thread stays at THREAD_PRIORITY_IDLE.
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
 
     DWORD detected = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     if (detected == 0) {

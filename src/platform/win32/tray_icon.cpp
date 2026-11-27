@@ -98,9 +98,18 @@ UniqueIcon Win32TrayIcon::CreateStatusCircleIcon(BYTE r, BYTE g, BYTE b, int siz
 bool Win32TrayIcon::Create(HWND owner_hwnd) {
     owner_hwnd_ = owner_hwnd;
 
-    icon_active_ = CreateStatusCircleIcon(34, 197, 94, 32);        // Green
-    icon_paused_auto_ = CreateStatusCircleIcon(245, 158, 11, 32);  // Amber
-    icon_paused_manual_ = CreateStatusCircleIcon(148, 163, 184, 32); // Slate Gray
+    icon_active_ = CreateStatusCircleIcon(0, 230, 118, 32);       // LED Green (#00E676)
+    icon_paused_auto_ = CreateStatusCircleIcon(255, 79, 0, 32);   // Safety Orange (#FF4F00)
+    icon_paused_timed_ = CreateStatusCircleIcon(234, 179, 8, 32); // Hi-Vis Amber (#EAB308)
+    icon_paused_manual_ = CreateStatusCircleIcon(107, 110, 117, 32); // Muted Steel (#6B6E75)
+
+    return Recreate();
+}
+
+bool Win32TrayIcon::Recreate() {
+    if (owner_hwnd_ == nullptr) {
+        return false;
+    }
 
     NOTIFYICONDATAW nid{};
     nid.cbSize = sizeof(nid);
@@ -108,8 +117,14 @@ bool Win32TrayIcon::Create(HWND owner_hwnd) {
     nid.uID = 1;
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = kTrayCallbackMsg;
-    nid.hIcon = GetIconHandle(TrayVisualState::PausedManual);
-    wcsncpy(nid.szTip, L"KeepAlive", 127);
+    nid.hIcon = GetIconHandle(last_visual_);
+
+    std::wstring tip = Utf8ToWide(last_tooltip_);
+    if (tip.size() > 127) {
+        tip.resize(127);
+    }
+    wcsncpy(nid.szTip, tip.c_str(), 127);
+    nid.szTip[127] = L'\0';
 
     added_ = Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
     return added_;
@@ -126,10 +141,13 @@ void Win32TrayIcon::Destroy() {
     }
     icon_active_.Reset();
     icon_paused_auto_.Reset();
+    icon_paused_timed_.Reset();
     icon_paused_manual_.Reset();
 }
 
 void Win32TrayIcon::Update(TrayVisualState visual_state, const std::string& tooltip_utf8) {
+    last_visual_ = visual_state;
+    last_tooltip_ = tooltip_utf8;
     if (!added_ || owner_hwnd_ == nullptr) {
         return;
     }
@@ -154,6 +172,7 @@ void Win32TrayIcon::ShowContextMenu(
     HWND owner_hwnd,
     const std::string& status_line,
     bool manual_paused,
+    bool timed_paused,
     bool auto_pause_fullscreen,
     bool allow_on_battery) const {
     UniqueMenu menu(CreatePopupMenu());
@@ -164,13 +183,27 @@ void Win32TrayIcon::ShowContextMenu(
     const std::wstring wstatus = Utf8ToWide("Status: " + status_line);
     AppendMenuW(menu.Get(), MF_STRING | MF_DISABLED | MF_GRAYED, 0, wstatus.c_str());
     AppendMenuW(menu.Get(), MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu.Get(), MF_STRING, kCmdOpenSettings, L"Open Settings");
+    AppendMenuW(menu.Get(), MF_STRING, kCmdOpenSettings, L"Open Control Panel");
     SetMenuDefaultItem(menu.Get(), kCmdOpenSettings, FALSE);
     AppendMenuW(
         menu.Get(),
         MF_STRING,
         kCmdTogglePause,
-        manual_paused ? L"Resume KeepAlive" : L"Pause KeepAlive");
+        (manual_paused || timed_paused) ? L"Resume KeepAlive" : L"Pause KeepAlive");
+
+    HMENU timed_sub = CreatePopupMenu();
+    if (timed_sub != nullptr) {
+        AppendMenuW(timed_sub, MF_STRING, kCmdTimedPause15, L"15 minutes");
+        AppendMenuW(timed_sub, MF_STRING, kCmdTimedPause30, L"30 minutes");
+        AppendMenuW(timed_sub, MF_STRING, kCmdTimedPause60, L"1 hour");
+        if (timed_paused) {
+            AppendMenuW(timed_sub, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(timed_sub, MF_STRING, kCmdCancelTimedPause, L"Cancel Timed Pause");
+        }
+        // Ownership of timed_sub transfers to menu on AppendMenuW.
+        AppendMenuW(menu.Get(), MF_POPUP, reinterpret_cast<UINT_PTR>(timed_sub), L"Timed Pause");
+    }
+
     AppendMenuW(menu.Get(), MF_SEPARATOR, 0, nullptr);
     AppendMenuW(
         menu.Get(),
@@ -201,6 +234,8 @@ HICON Win32TrayIcon::GetIconHandle(TrayVisualState visual_state) const {
             return icon_active_.Get();
         case TrayVisualState::PausedAuto:
             return icon_paused_auto_.Get();
+        case TrayVisualState::PausedTimed:
+            return icon_paused_timed_.Get();
         case TrayVisualState::PausedManual:
         default:
             return icon_paused_manual_.Get();
