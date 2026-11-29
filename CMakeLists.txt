@@ -89,9 +89,6 @@ if (WIN32)
             -static
             -static-libgcc
             -static-libstdc++
-            -Wl,-Bstatic
-            -lwinpthread
-            -Wl,-Bdynamic
             $<$<CONFIG:Release>:-s>
         )
     endif()

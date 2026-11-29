@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- Removed redundant `-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic` linker flags from `keepalive` in `CMakeLists.txt` that reverted `-static` back to dynamic linking before GCC's implicit `-lstdc++` on shared-enabled MinGW-w64 toolchains (such as MSYS2 UCRT64 in GitHub Actions).
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
