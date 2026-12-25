@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 jobs:
-  release-win64:
+  build-win64:
     runs-on: windows-latest
 
     steps:
@@ -52,7 +52,7 @@ jobs:
             -BinaryPath build/keepalive.exe `
             -WorkloadObjPath build/CMakeFiles/keepalive_core.dir/src/core/workload.cpp.obj
 
-      - name: Package portable artifacts, checksums, and release notes
+      - name: Package Windows portable artifacts
         shell: pwsh
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -63,7 +63,6 @@ jobs:
           } else {
             $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { "v0.0.0-dev" }
           }
-          $ver = $tag.TrimStart("v")
 
           $stageDir = "dist/stage"
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
@@ -72,51 +71,160 @@ jobs:
           Copy-Item "docs/CONFIGURATION.md" "$stageDir/CONFIGURATION.md"
 
           $zipName = "KeepAlive-$tag-win64-portable.zip"
-          $zipPath = "dist/$zipName"
-          Compress-Archive -Path "$stageDir/*" -DestinationPath $zipPath -Force
+          Compress-Archive -Path "$stageDir/*" -DestinationPath "dist/$zipName" -Force
           Copy-Item "build/keepalive.exe" "dist/keepalive.exe"
 
-          $zipHash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLower()
-          $exeHash = (Get-FileHash -Algorithm SHA256 "dist/keepalive.exe").Hash.ToLower()
-          @(
-            "$zipHash  $zipName"
-            "$exeHash  keepalive.exe"
-          ) | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ascii
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: win64-dist
+          path: |
+            dist/KeepAlive-*-win64-portable.zip
+            dist/keepalive.exe
 
-          # Extract matching version section from CHANGELOG.md when present
-          $changelogSection = ""
-          if (Test-Path "CHANGELOG.md") {
-            $raw = Get-Content "CHANGELOG.md" -Raw
-            $pattern = "(?ms)^## \[" + [regex]::Escape($ver) + "\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
-            $match = [regex]::Match($raw, $pattern)
-            if ($match.Success) {
-              $changelogSection = $match.Groups[1].Value.Trim()
-            }
-          }
+  build-linux-x64:
+    runs-on: ubuntu-22.04
 
-          $notes = @()
-          if ($changelogSection -ne "") {
-            $notes += $changelogSection
-            $notes += ""
-          }
-          $notes += @(
-            "### Quick Start (Portable)",
-            "1. Download ``$zipName`` (or standalone ``keepalive.exe``).",
-            "2. Extract to any folder and run ``keepalive.exe``.",
-            "3. ``config.json`` is generated automatically beside the executable on first launch.",
-            "",
-            "### Security, Anti-Cheat, and SmartScreen Notes",
-            "- **100% User-Mode:** Zero kernel drivers (no WinRing0 or MSR drivers), zero Registry mutations, and zero ``OpenProcess``/input-hook calls.",
-            "- **Anti-Cheat Tip:** Add competitive or borderless-windowed games (for example ``VALORANT-Win64-Shipping.exe``) to ``game_whitelist`` so workers drop strictly to ``0.0%`` CPU during play.",
-            "- **Unsigned Binary:** Built directly from public source on GitHub Actions. Windows SmartScreen may prompt on first run because this open-source binary is unsigned; verify integrity against ``SHA256SUMS.txt``.",
-            "",
-            "### SHA-256 Checksums",
-            '```text',
-            "$zipHash  $zipName",
-            "$exeHash  keepalive.exe",
-            '```'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja build system
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Configure and build Release
+        run: |
+          cmake -S . -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DKEEPALIVE_LINUX_STATIC_STDLIB=ON
+          cmake --build build-linux
+
+      - name: Run core unit tests and CLI smoke check
+        run: |
+          ./build-linux/keepalive_core_tests
+          ./build-linux/keepalive --mode pulsed --check --config /tmp/keepalive-release-check.json
+
+      - name: Audit Linux release binary and scalar workload codegen
+        run: |
+          bash scripts/audit_linux_binary.sh \
+            --binary build-linux/keepalive \
+            --workload-obj build-linux/CMakeFiles/keepalive_core.dir/src/core/workload.cpp.o \
+            --require-static-stdlib
+
+      - name: Package Linux x86_64 portable tarball
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${INPUT_TAG:-v0.0.0-dev}"
+          fi
+
+          PKG_DIR="KeepAlive-${TAG}-linux-x86_64"
+          mkdir -p "dist/stage/${PKG_DIR}"
+          install -m 0755 build-linux/keepalive "dist/stage/${PKG_DIR}/keepalive"
+          cp README.md "dist/stage/${PKG_DIR}/README.md"
+          cp docs/CONFIGURATION.md "dist/stage/${PKG_DIR}/CONFIGURATION.md"
+
+          tar -C dist/stage -czf "dist/${PKG_DIR}.tar.gz" "${PKG_DIR}"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-dist
+          path: dist/KeepAlive-*-linux-x86_64.tar.gz
+
+  publish-release:
+    needs: [build-win64, build-linux-x64]
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: win64-dist
+          path: dist
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-x64-dist
+          path: dist
+
+      - name: Generate combined checksums and release notes
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${INPUT_TAG:-v0.0.0-dev}"
+          fi
+
+          WIN_ZIP="KeepAlive-${TAG}-win64-portable.zip"
+          LINUX_TAR="KeepAlive-${TAG}-linux-x86_64.tar.gz"
+
+          (
+            cd dist
+            sha256sum "${WIN_ZIP}" "keepalive.exe" "${LINUX_TAR}" > SHA256SUMS.txt
           )
-          $notes | Set-Content -Path "dist/RELEASE_NOTES.md" -Encoding utf8
+
+          TAG="${TAG}" WIN_ZIP="${WIN_ZIP}" LINUX_TAR="${LINUX_TAR}" python3 - << 'PY'
+          import os, pathlib, re
+
+          tag = os.environ["TAG"]
+          ver = tag.lstrip("v")
+          win_zip = os.environ["WIN_ZIP"]
+          linux_tar = os.environ["LINUX_TAR"]
+          checksums = pathlib.Path("dist/SHA256SUMS.txt").read_text(encoding="utf-8").strip()
+
+          changelog_section = ""
+          changelog_path = pathlib.Path("CHANGELOG.md")
+          if changelog_path.exists():
+              raw = changelog_path.read_text(encoding="utf-8")
+              pattern = r"(?ms)^## \[" + re.escape(ver) + r"\][^\r\n]*\r?\n(.*?)(?=^## \[|\Z)"
+              m = re.search(pattern, raw)
+              if m:
+                  changelog_section = m.group(1).strip()
+
+          parts = []
+          if changelog_section:
+              parts.append(changelog_section)
+              parts.append("")
+
+          parts.extend([
+              "### Quick Start (Windows 11 Portable)",
+              f"1. Download `{win_zip}` (or standalone `keepalive.exe`).",
+              "2. Extract to any folder and run `keepalive.exe`.",
+              "3. `config.json` is generated automatically beside the executable on first launch.",
+              "",
+              "### Quick Start (Linux x86_64 Portable -- Fedora, Ubuntu, Arch, Debian, etc.)",
+              f"1. Download and extract `{linux_tar}`.",
+              "2. Run `./keepalive --mode pulsed` (recommended on APUs for low-power C1-only CC6 guard) or `./keepalive` (pure C0).",
+              "3. Built on Ubuntu 22.04 (`glibc >= 2.35`) with static `libstdc++`/`libgcc` for cross-distro portability.",
+              "",
+              "### Security, Anti-Cheat, and SmartScreen Notes",
+              "- **100% User-Mode:** Zero kernel drivers (no WinRing0 or MSR drivers), zero Registry mutations, and zero `OpenProcess`/input-hook calls.",
+              "- **Anti-Cheat Tip:** Add competitive or borderless-windowed games (for example `VALORANT-Win64-Shipping.exe`) to `game_whitelist` so workers drop strictly to `0.0%` CPU during play.",
+              "- **Unsigned Binary:** Built directly from public source on GitHub Actions. Windows SmartScreen may prompt on first run because this open-source binary is unsigned; verify integrity against `SHA256SUMS.txt`.",
+              "",
+              "### SHA-256 Checksums",
+              "```text",
+              checksums,
+              "```",
+          ])
+
+          pathlib.Path("dist/RELEASE_NOTES.md").write_text("\n".join(parts) + "\n", encoding="utf-8")
+          PY
+          cat dist/RELEASE_NOTES.md
 
       - name: Publish GitHub Release
         if: github.ref_type == 'tag'
@@ -127,4 +235,5 @@ jobs:
           files: |
             dist/KeepAlive-*-win64-portable.zip
             dist/keepalive.exe
+            dist/KeepAlive-*-linux-x86_64.tar.gz
             dist/SHA256SUMS.txt

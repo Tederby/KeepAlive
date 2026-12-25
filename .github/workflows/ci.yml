@@ -43,3 +43,34 @@ jobs:
           pwsh -File scripts/audit_binary.ps1 `
             -BinaryPath build/keepalive.exe `
             -WorkloadObjPath build/CMakeFiles/keepalive_core.dir/src/core/workload.cpp.obj
+
+  build-linux-x64:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja build system
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Configure and build Release
+        run: |
+          cmake -S . -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DKEEPALIVE_LINUX_STATIC_STDLIB=ON
+          cmake --build build-linux
+
+      - name: Run core unit tests and CLI smoke check
+        run: |
+          ./build-linux/keepalive_core_tests
+          ./build-linux/keepalive --mode pulsed --check --config /tmp/keepalive-ci-check.json
+
+      - name: Audit Linux release binary and scalar workload codegen
+        run: |
+          bash scripts/audit_linux_binary.sh \
+            --binary build-linux/keepalive \
+            --workload-obj build-linux/CMakeFiles/keepalive_core.dir/src/core/workload.cpp.o \
+            --require-static-stdlib

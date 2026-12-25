@@ -81,6 +81,17 @@ Build outputs:
 - `build-linux/keepalive` -- Lightweight native Linux CLI/daemon binary.
 - `build-linux/keepalive_core_tests` -- Standalone unit test binary for `src/core/`.
 
+For portable cross-distro release builds (linking `libgcc` and `libstdc++` statically, requires static C++ runtime libraries such as Ubuntu `g++` or Fedora `libstdc++-static`):
+
+```bash
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DKEEPALIVE_LINUX_STATIC_STDLIB=ON
+cmake --build build-linux
+bash scripts/audit_linux_binary.sh \
+  --binary build-linux/keepalive \
+  --workload-obj build-linux/CMakeFiles/keepalive_core.dir/src/core/workload.cpp.o \
+  --require-static-stdlib
+```
+
 ### Running and Live Verification (Linux)
 
 Inspect detected CPU cores, `/sys/class/power_supply` AC/battery status, and policy evaluation without starting workers:

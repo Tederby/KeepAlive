@@ -9,7 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - Native Linux headless CLI/daemon backend (`src/platform/linux/` and `src/main_linux.cpp`) implementing `IWorkerPool` (`pthread_setaffinity_np`, `SCHED_IDLE`, `std::condition_variable` zero-CPU pause), `IPowerMonitor` (`/sys/class/power_supply/*` scanning `Mains` and system `Battery` devices), and `IProcessMonitor` (`/proc/<pid>/comm` and `/proc/<pid>/cmdline` with Wine/Proton wrapper argument matching).
 - Linux C1-only timer-paced keepalive mode (`--mode pulsed` auto-tunes sleep interval from `/sys/devices/system/cpu/cpu0/cpuidle/` strictly below deep C2/C3 residencies; manual override via `--pace-us <us>`) to block `C2`/`C3` (`CC6`) while keeping package power low and avoiding APU iGPU power-budget contention.
-- Linux CMake build target in `CMakeLists.txt` with x86 `-mno-avx -mno-avx2 -mno-fma` isolation on `src/core/workload.cpp` and Release symbol stripping (`-s`).
+- Linux CMake build target in `CMakeLists.txt` with x86 `-mno-avx -mno-avx2 -mno-fma` isolation on `src/core/workload.cpp`, Release symbol stripping (`-s`), and optional `KEEPALIVE_LINUX_STATIC_STDLIB` (`-static-libgcc -static-libstdc++`) for portable cross-distro release binaries.
+- Linux binary audit script (`scripts/audit_linux_binary.sh`) and multi-OS `build-linux-x64` jobs in `.github/workflows/ci.yml` and `.github/workflows/release.yml` (packaging `KeepAlive-<tag>-linux-x86_64.tar.gz` alongside Windows artifacts with combined `SHA256SUMS.txt`).
 - Runtime Linux CLI flags (`--config`, `--mode`, `--pace-us`, `--allow-battery`, `--pause-on-start`, `--check`, `--quiet`) and POSIX signal controls (`SIGINT`/`SIGTERM` clean stop, `SIGUSR1` manual pause toggle, `SIGHUP` config reload) with `flock` single-instance guard.
 
 ### Changed

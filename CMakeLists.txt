@@ -95,6 +95,7 @@ if (WIN32)
         )
     endif()
 elseif (UNIX AND NOT APPLE)
+    option(KEEPALIVE_LINUX_STATIC_STDLIB "Statically link libgcc and libstdc++ on Linux for portable releases" OFF)
     find_package(Threads REQUIRED)
 
     add_executable(keepalive
@@ -122,5 +123,15 @@ elseif (UNIX AND NOT APPLE)
         target_link_options(keepalive PRIVATE
             $<$<CONFIG:Release>:-s>
         )
+        if (KEEPALIVE_LINUX_STATIC_STDLIB)
+            target_link_options(keepalive PRIVATE
+                -static-libgcc
+                -static-libstdc++
+            )
+            target_link_options(keepalive_core_tests PRIVATE
+                -static-libgcc
+                -static-libstdc++
+            )
+        endif()
     endif()
 endif()
