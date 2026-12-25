@@ -18,10 +18,12 @@ target_include_directories(keepalive_core PUBLIC
 
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(keepalive_core PRIVATE -Wall -Wextra -Wpedantic)
-    # Prevent AVX/AVX2/FMA auto-vectorization in the scalar integer keepalive loop
-    set_source_files_properties(src/core/workload.cpp PROPERTIES
-        COMPILE_OPTIONS "-mno-avx;-mno-avx2;-mno-fma"
-    )
+    # Prevent AVX/AVX2/FMA auto-vectorization in the scalar integer keepalive loop on x86/x86_64
+    if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i[3-6]86|x86")
+        set_source_files_properties(src/core/workload.cpp PROPERTIES
+            COMPILE_OPTIONS "-mno-avx;-mno-avx2;-mno-fma"
+        )
+    endif()
 endif()
 
 # Core unit test runner
@@ -89,6 +91,35 @@ if (WIN32)
             -static
             -static-libgcc
             -static-libstdc++
+            $<$<CONFIG:Release>:-s>
+        )
+    endif()
+elseif (UNIX AND NOT APPLE)
+    find_package(Threads REQUIRED)
+
+    add_executable(keepalive
+        src/main_linux.cpp
+        src/platform/linux/worker_pool.cpp
+        src/platform/linux/power_monitor.cpp
+        src/platform/linux/process_monitor.cpp
+    )
+
+    target_include_directories(keepalive PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_compile_definitions(keepalive PRIVATE
+        KEEPALIVE_VERSION_STRING="${PROJECT_VERSION}"
+    )
+
+    target_link_libraries(keepalive PRIVATE
+        keepalive_core
+        Threads::Threads
+    )
+
+    if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(keepalive PRIVATE -Wall -Wextra -Wpedantic)
+        target_link_options(keepalive PRIVATE
             $<$<CONFIG:Release>:-s>
         )
     endif()

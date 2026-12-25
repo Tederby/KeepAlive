@@ -1,25 +1,24 @@
 # Architecture
 
-KeepAlive is structured into an OS-agnostic C++20 core (`src/core/`) and a platform abstraction layer (`src/platform/`) so Windows 11 is supported natively today while enabling future porting to Linux without rewriting policy logic.
+KeepAlive is structured into an OS-agnostic C++20 core (`src/core/`) and a platform abstraction layer (`src/platform/`) supporting native Windows 11 (`src/platform/win32/`) and Linux (`src/platform/linux/`) backends without duplicating policy logic.
 
 ## High-Level Layers
 
 ```text
 +-----------------------------------------------------------------------+
-|  src/main_win32.cpp (Application Wiring & Single-Instance Mutex)      |
+|  Entrypoints: src/main_win32.cpp (GUI/Tray) | src/main_linux.cpp (CLI)|
 +-----------------------------------+-----------------------------------+
                                     |
         +---------------------------+---------------------------+
         |                                                       |
         v                                                       v
 +-------------------------------+       +-------------------------------+
-|  src/core/ (OS-Agnostic)      |       |  src/platform/win32/          |
-|  - Config (portable JSON)     |       |  - Win32WorkerPool            |
-|  - StateMachine (policy)      |       |  - Win32PowerMonitor          |
-|  - Workload (scalar int ALU)  |       |  - Win32ProcessMonitor        |
-|    * zero <windows.h>         |       |  - Win32TrayIcon              |
-+-------------------------------+       |  - MainWindow (minimalist UI) |
-                                        +-------------------------------+
+|  src/core/ (OS-Agnostic)      |       |  src/platform/{win32,linux}/  |
+|  - Config (portable JSON)     |       |  - WorkerPool (affinity/idle) |
+|  - StateMachine (policy)      |       |  - PowerMonitor (AC/Battery)  |
+|  - Workload (scalar int ALU)  |       |  - ProcessMonitor (whitelist) |
+|    * zero OS headers          |       |  - Win32 Tray/UI (Windows)    |
++-------------------------------+       +-------------------------------+
 ```
 
 ## Deterministic Policy State Machine (`src/core/state_machine.*`)

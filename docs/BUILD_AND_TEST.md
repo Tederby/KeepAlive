@@ -52,3 +52,56 @@ After automated tests pass, verify live behavior on Windows:
 2. Launch a whitelisted game and confirm KeepAlive pauses to `0.0%` CPU in Task Manager with full game performance.
 3. Close the game and confirm KeepAlive resumes within `< 500 ms`.
 4. Unplug AC power (with `Allow on Battery (DC)` unchecked) and confirm immediate `Paused: Battery` transition at `0.0%` CPU, then reconnect AC to confirm resume.
+
+## Building and Running on Linux (Fedora)
+
+### Prerequisites (Linux)
+
+- GCC (`g++` supporting C++20) or Clang
+- CMake 3.20 or newer
+- Ninja build system
+
+On Fedora:
+
+```bash
+sudo dnf install --setopt=install_weak_deps=False gcc-c++ cmake ninja-build
+```
+
+### Configure, Build, and Test (Linux)
+
+Use a separate build directory (for example `build-linux/`) if the repository also contains a Windows `build/` directory:
+
+```bash
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux
+./build-linux/keepalive_core_tests
+```
+
+Build outputs:
+- `build-linux/keepalive` -- Lightweight native Linux CLI/daemon binary.
+- `build-linux/keepalive_core_tests` -- Standalone unit test binary for `src/core/`.
+
+### Running and Live Verification (Linux)
+
+Inspect detected CPU cores, `/sys/class/power_supply` AC/battery status, and policy evaluation without starting workers:
+
+```bash
+./build-linux/keepalive --check
+```
+
+Run KeepAlive in the foreground:
+
+```bash
+./build-linux/keepalive
+```
+
+Runtime controls:
+- `Ctrl+C` (`SIGINT`) or `SIGTERM` -- Stop all worker threads cleanly and exit.
+- `kill -USR1 <pid>` (`SIGUSR1`) -- Toggle manual pause (`0.0%` CPU) / resume.
+- `kill -HUP <pid>` (`SIGHUP`) -- Reload `config.json` from disk without restarting.
+- Optional overrides: `--config <path>`, `--mode continuous|pulsed`, `--allow-battery`, `--pause-on-start`, `--quiet`.
+
+Live hardware checks on Linux:
+1. Confirm `C3`/`CC6` residency drops near `0%` on AC idle via `sudo cpupower monitor` or `sudo turbostat`.
+2. Confirm every `ka-cpu*` worker runs at `SCHED_IDLE` (`CLS=IDL`) with 1:1 CPU affinity via `ps -L -C keepalive -o pid,tid,cls,psr,stat,comm`.
+3. Send `kill -USR1 <pid>` or unplug AC power and confirm `0.0%` CPU usage while paused.
