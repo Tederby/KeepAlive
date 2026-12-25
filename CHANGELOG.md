@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Linux CMake build target in `CMakeLists.txt` with x86 `-mno-avx -mno-avx2 -mno-fma` isolation on `src/core/workload.cpp` and Release symbol stripping (`-s`).
 - Runtime Linux CLI flags (`--config`, `--mode`, `--pace-us`, `--allow-battery`, `--pause-on-start`, `--check`, `--quiet`) and POSIX signal controls (`SIGINT`/`SIGTERM` clean stop, `SIGUSR1` manual pause toggle, `SIGHUP` config reload) with `flock` single-instance guard.
 
+### Changed
+- Documented Linux vs Windows `pulsed` behavior, Zen 2 ACPI `C1`/`C2`/`C3` (`CC6`) latency findings, and Windows high-resolution timer handoff notes in `docs/CONFIGURATION.md` and `docs/ARCHITECTURE.md`.
+
 ### Fixed
 - Removed redundant `-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic` linker flags from `keepalive` in `CMakeLists.txt` that reverted `-static` back to dynamic linking before GCC's implicit `-lstdc++` on shared-enabled MinGW-w64 toolchains (such as MSYS2 UCRT64 in GitHub Actions).
 

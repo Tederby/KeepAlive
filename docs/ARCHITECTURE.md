@@ -37,10 +37,12 @@ Transitions from `GameWhitelist` back to `Active` execute immediately (`0 ms` ar
 
 ## Worker Pool and Keepalive Workload
 
-- **Thread Topology:** `Win32WorkerPool` queries `GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)` and spawns one OS thread per logical core, pinning thread `i` with `SetThreadAffinityMask(thread, 1ULL << i)`.
-- **Scheduling Priority:** Process priority is set to `BELOW_NORMAL_PRIORITY_CLASS` so the UI, poll timer, and hotkeys stay responsive under heavy CPU load, while every worker thread runs at `THREAD_PRIORITY_IDLE` so interactive and background workloads always preempt keepalive threads.
-- **Workload Isolation:** `src/core/workload.cpp` executes a scalar register-bound xorshift64 loop with a compiler barrier and is compiled with `-mno-avx -mno-avx2 -mno-fma`. It supports `continuous` (default) and `pulsed` (`_mm_pause()` micro-yield) modes.
-- **Zero-CPU Pause:** When paused, workers exit the tight loop and block on a Win32 manual-reset event (`WaitForMultipleObjects`), reducing CPU usage to `0.0%`.
+- **Thread Topology:** `Win32WorkerPool` queries `GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)` and pins thread `i` with `SetThreadAffinityMask(thread, 1ULL << i)`. `LinuxWorkerPool` inspects available CPUs via `sched_getaffinity` (fallback `sysconf(_SC_NPROCESSORS_ONLN)`) and pins each worker with `pthread_setaffinity_np`.
+- **Scheduling Priority:** On Windows, process priority is set to `BELOW_NORMAL_PRIORITY_CLASS` while every worker thread runs at `THREAD_PRIORITY_IDLE`. On Linux, each worker thread runs under `SCHED_IDLE` (fallback `nice(19)`) so interactive desktop, audio, and game workloads always preempt keepalive threads.
+- **Workload Isolation:** `src/core/workload.cpp` executes a scalar register-bound xorshift64 loop with a compiler barrier and is compiled with `-mno-avx -mno-avx2 -mno-fma` on x86/x86_64. It supports `continuous` (default) and `pulsed` modes.
+  - On **Linux**, `pulsed` pairs short scalar batches with sub-residency `clock_nanosleep` pacing (`DetectRecommendedC1PaceUs()`, auto-computed from `/sys/devices/system/cpu/cpu0/cpuidle/`) so cores rest in shallow `C1` while blocking deep `C2`/`C3` (`CC6`) and preserving shared APU CPU/iGPU power headroom.
+  - On **Windows**, `pulsed` currently uses `_mm_pause()` micro-yields without OS sleep; implementing and verifying a Windows high-resolution timer C1-only pacing path is deferred to native Windows 11 testing (see `docs/CONFIGURATION.md`).
+- **Zero-CPU Pause:** When paused, workers exit the active loop and block on an OS wait primitive (`WaitForMultipleObjects` on Windows, `std::condition_variable` on Linux), reducing CPU usage strictly to `0.0%`.
 
 ## Native Industrial UI and Tray Lifecycle
 
