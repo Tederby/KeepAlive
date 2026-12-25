@@ -29,6 +29,14 @@ cmake --build build-linux
 ./build-linux/keepalive --mode pulsed
 ```
 
+To detach and run in the background as a POSIX daemon (with built-in control commands):
+
+```bash
+./build-linux/keepalive -d --mode pulsed --log-file /tmp/keepalive.log
+./build-linux/keepalive --status
+./build-linux/keepalive --stop
+```
+
 On Linux APUs, `--mode pulsed` uses auto-tuned C1-only `clock_nanosleep` pacing strictly below deep `C2`/`C3` (`CC6`) residencies so CPU and integrated GPU headroom stay free while `C2`/`C3` remain `0.00%`.
 
 ## Documentation

@@ -112,13 +112,46 @@ For low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` stat
 ./build-linux/keepalive --mode pulsed
 ```
 
+#### Running as a Background Daemon
+
+Detach KeepAlive into a background POSIX daemon (double-fork + `setsid()`, synced startup check):
+
+```bash
+./build-linux/keepalive -d --mode pulsed --log-file /tmp/keepalive.log
+```
+
+Manage the running daemon without looking up PIDs manually:
+
+```bash
+./build-linux/keepalive --status
+./build-linux/keepalive --toggle-pause
+./build-linux/keepalive --reload
+./build-linux/keepalive --stop
+```
+
+Optional daemon flags:
+- `-d, --daemon` -- Detach and run in the background; the parent exits `0` only after lock acquisition and worker initialization succeed.
+- `--log-file <path>` -- Append status and error logs to a file (defaults to `/dev/null` in daemon mode).
+- `--pid-file <path>` -- Write the daemon PID to a custom file and target that file when using `--status` / `--stop` / `--reload` / `--toggle-pause`.
+
+#### Autostart via `systemd --user`
+
+For automatic startup on login, install the binary to `~/.local/bin/keepalive` and enable the included `resources/keepalive.service` unit (keep `Type=simple` without `-d` under systemd):
+
+```bash
+install -Dm755 build-linux/keepalive ~/.local/bin/keepalive
+install -Dm644 resources/keepalive.service ~/.config/systemd/user/keepalive.service
+systemctl --user daemon-reload
+systemctl --user enable --now keepalive.service
+```
+
 Runtime controls:
 - `Ctrl+C` (`SIGINT`) or `SIGTERM` -- Stop all worker threads cleanly and exit.
-- `kill -USR1 <pid>` (`SIGUSR1`) -- Toggle manual pause (`0.0%` CPU) / resume.
-- `kill -HUP <pid>` (`SIGHUP`) -- Reload `config.json` from disk without restarting.
+- `kill -USR1 <pid>` (`SIGUSR1`) or `--toggle-pause` -- Toggle manual pause (`0.0%` CPU) / resume.
+- `kill -HUP <pid>` (`SIGHUP`) or `--reload` -- Reload `config.json` from disk without restarting.
 - Optional overrides: `--config <path>`, `--mode continuous|pulsed`, `--pace-us <us>`, `--allow-battery`, `--pause-on-start`, `--quiet`.
 
 Live hardware checks on Linux:
 1. Confirm `C3`/`CC6` residency drops near `0%` on AC idle via `sudo cpupower monitor` or `sudo turbostat`.
 2. Confirm every `ka-cpu*` worker runs at `SCHED_IDLE` (`CLS=IDL`) with 1:1 CPU affinity via `ps -L -C keepalive -o pid,tid,cls,psr,stat,comm`.
-3. Send `kill -USR1 <pid>` or unplug AC power and confirm `0.0%` CPU usage while paused.
+3. Send `./build-linux/keepalive --toggle-pause` (or `kill -USR1 <pid>`) or unplug AC power and confirm `0.0%` CPU usage while paused.

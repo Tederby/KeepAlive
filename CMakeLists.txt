@@ -100,6 +100,7 @@ elseif (UNIX AND NOT APPLE)
 
     add_executable(keepalive
         src/main_linux.cpp
+        src/platform/linux/daemon.cpp
         src/platform/linux/worker_pool.cpp
         src/platform/linux/power_monitor.cpp
         src/platform/linux/process_monitor.cpp
