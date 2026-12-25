@@ -8,8 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 - Native Linux headless CLI/daemon backend (`src/platform/linux/` and `src/main_linux.cpp`) implementing `IWorkerPool` (`pthread_setaffinity_np`, `SCHED_IDLE`, `std::condition_variable` zero-CPU pause), `IPowerMonitor` (`/sys/class/power_supply/*` scanning `Mains` and system `Battery` devices), and `IProcessMonitor` (`/proc/<pid>/comm` and `/proc/<pid>/cmdline` with Wine/Proton wrapper argument matching).
+- Linux C1-only timer-paced keepalive mode (`--mode pulsed` auto-tunes sleep interval from `/sys/devices/system/cpu/cpu0/cpuidle/` strictly below deep C2/C3 residencies; manual override via `--pace-us <us>`) to block `C2`/`C3` (`CC6`) while keeping package power low and avoiding APU iGPU power-budget contention.
 - Linux CMake build target in `CMakeLists.txt` with x86 `-mno-avx -mno-avx2 -mno-fma` isolation on `src/core/workload.cpp` and Release symbol stripping (`-s`).
-- Runtime Linux CLI flags (`--config`, `--mode`, `--allow-battery`, `--pause-on-start`, `--check`, `--quiet`) and POSIX signal controls (`SIGINT`/`SIGTERM` clean stop, `SIGUSR1` manual pause toggle, `SIGHUP` config reload) with `flock` single-instance guard.
+- Runtime Linux CLI flags (`--config`, `--mode`, `--pace-us`, `--allow-battery`, `--pause-on-start`, `--check`, `--quiet`) and POSIX signal controls (`SIGINT`/`SIGTERM` clean stop, `SIGUSR1` manual pause toggle, `SIGHUP` config reload) with `flock` single-instance guard.
 
 ### Fixed
 - Removed redundant `-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic` linker flags from `keepalive` in `CMakeLists.txt` that reverted `-static` back to dynamic linking before GCC's implicit `-lstdc++` on shared-enabled MinGW-w64 toolchains (such as MSYS2 UCRT64 in GitHub Actions).

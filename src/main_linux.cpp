@@ -160,6 +160,7 @@ private:
 struct CliOptions {
     std::filesystem::path config_path;
     std::optional<keepalive::core::WorkloadMode> mode_override;
+    std::optional<uint32_t> pace_us_override;
     bool allow_battery_override = false;
     bool pause_on_start = false;
     bool quiet = false;
@@ -173,18 +174,19 @@ void PrintUsage(const char* argv0) {
         << "KeepAlive " << KEEPALIVE_VERSION_STRING << " (Linux)\n"
         << "Usage: " << argv0 << " [options]\n\n"
         << "Options:\n"
-        << "  -c, --config <path>          Path to config.json (default: alongside binary)\n"
-        << "      --mode <continuous|pulsed>  Override workload mode for this session\n"
-        << "      --allow-battery          Allow keepalive on battery power for this session\n"
-        << "      --pause-on-start         Start in manual paused state (0.0% CPU)\n"
-        << "      --check                  Print detected hardware/power/policy snapshot and exit\n"
-        << "  -q, --quiet                  Suppress status transition logs\n"
-        << "  -v, --version                Print version and exit\n"
-        << "  -h, --help                   Show this help message\n\n"
+        << "  -c, --config <path>             Path to config.json (default: alongside binary)\n"
+        << "      --mode <continuous|pulsed>  Override workload mode (pulsed uses C1-only timer pacing on Linux)\n"
+        << "      --pace-us <us>              Override Linux worker sleep pacing in microseconds (0 = pure C0 spin)\n"
+        << "      --allow-battery             Allow keepalive on battery power for this session\n"
+        << "      --pause-on-start            Start in manual paused state (0.0% CPU)\n"
+        << "      --check                     Print detected hardware/power/policy snapshot and exit\n"
+        << "  -q, --quiet                     Suppress status transition logs\n"
+        << "  -v, --version                   Print version and exit\n"
+        << "  -h, --help                      Show this help message\n\n"
         << "Runtime Signals:\n"
-        << "  SIGINT / SIGTERM             Stop workers cleanly and exit\n"
-        << "  SIGUSR1                      Toggle manual pause / resume\n"
-        << "  SIGHUP                       Reload config.json from disk\n";
+        << "  SIGINT / SIGTERM                Stop workers cleanly and exit\n"
+        << "  SIGUSR1                         Toggle manual pause / resume\n"
+        << "  SIGHUP                          Reload config.json from disk\n";
 }
 
 bool ParseCli(int argc, char** argv, CliOptions& opts, std::string& error_out) {
@@ -226,6 +228,22 @@ bool ParseCli(int argc, char** argv, CliOptions& opts, std::string& error_out) {
                 error_out = "Invalid --mode value: " + mode_val + " (expected 'continuous' or 'pulsed')";
                 return false;
             }
+        } else if (arg == "--pace-us") {
+            if (i + 1 >= argc) {
+                error_out = "Missing integer value for --pace-us";
+                return false;
+            }
+            try {
+                const long val = std::stol(argv[++i]);
+                if (val < 0 || val > 5000) {
+                    error_out = "--pace-us must be between 0 and 5000";
+                    return false;
+                }
+                opts.pace_us_override = static_cast<uint32_t>(val);
+            } catch (...) {
+                error_out = "Invalid integer value for --pace-us";
+                return false;
+            }
         } else {
             error_out = "Unknown argument: " + std::string(arg);
             return false;
@@ -241,6 +259,19 @@ void ApplyCliOverrides(keepalive::core::Config& cfg, const CliOptions& opts) {
     if (opts.allow_battery_override) {
         cfg.allow_on_battery = true;
     }
+}
+
+uint32_t ResolveEffectivePaceUs(
+    const keepalive::core::Config& cfg,
+    const CliOptions& opts,
+    uint32_t recommended_c1_pace_us) {
+    if (opts.pace_us_override.has_value()) {
+        return *opts.pace_us_override;
+    }
+    if (cfg.workload_mode == keepalive::core::WorkloadMode::Pulsed) {
+        return recommended_c1_pace_us;
+    }
+    return 0;
 }
 
 void SleepInterruptibleMs(int milliseconds) {
@@ -293,6 +324,9 @@ int main(int argc, char** argv) {
 
     platform::linux_backend::LinuxPowerMonitor power_monitor;
     platform::linux_backend::LinuxProcessMonitor process_monitor;
+    const uint32_t recommended_c1_pace_us =
+        platform::linux_backend::LinuxWorkerPool::DetectRecommendedC1PaceUs();
+    const uint32_t effective_pace_us = ResolveEffectivePaceUs(cfg, opts, recommended_c1_pace_us);
 
     if (opts.check_only) {
         const long online = sysconf(_SC_NPROCESSORS_ONLN);
@@ -308,7 +342,8 @@ int main(int argc, char** argv) {
             << "KeepAlive " << KEEPALIVE_VERSION_STRING << " (Linux --check)\n"
             << "Config     : " << config_path.string() << (created_new ? " (created)" : "") << "\n"
             << "Cores      : " << cores << "\n"
-            << "Mode       : " << core::WorkloadModeToString(cfg.workload_mode) << "\n"
+            << "Mode       : " << core::WorkloadModeToString(cfg.workload_mode)
+            << " (pace=" << effective_pace_us << "us, C1-rec=" << recommended_c1_pace_us << "us)\n"
             << "Poll (ms)  : " << cfg.poll_interval_ms << "\n"
             << "Power      : " << FormatPowerSummary(input.power) << "\n"
             << "Game Match : " << (input.matched_game_exe.empty() ? "none" : input.matched_game_exe) << "\n"
@@ -331,6 +366,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     worker_pool.SetWorkloadMode(cfg.workload_mode);
+    worker_pool.SetPaceIntervalUs(effective_pace_us);
 
     bool manual_pause = opts.pause_on_start;
     bool has_previous_decision = false;
@@ -342,6 +378,7 @@ int main(int argc, char** argv) {
             << " (Linux) started | PID " << getpid()
             << " | " << worker_pool.CoreCount() << " cores"
             << " | mode=" << core::WorkloadModeToString(cfg.workload_mode)
+            << " | pace=" << worker_pool.PaceIntervalUs() << "us"
             << " | poll=" << cfg.poll_interval_ms << "ms"
             << " | config=" << config_path.string() << "\n"
             << std::flush;
@@ -356,9 +393,11 @@ int main(int argc, char** argv) {
                 ApplyCliOverrides(reloaded, opts);
                 cfg = std::move(reloaded);
                 worker_pool.SetWorkloadMode(cfg.workload_mode);
+                worker_pool.SetPaceIntervalUs(ResolveEffectivePaceUs(cfg, opts, recommended_c1_pace_us));
                 if (!opts.quiet) {
                     std::cout << "[" << FormatTimestamp() << "] Reloaded config ("
-                              << core::WorkloadModeToString(cfg.workload_mode) << ", poll="
+                              << core::WorkloadModeToString(cfg.workload_mode)
+                              << ", pace=" << worker_pool.PaceIntervalUs() << "us, poll="
                               << cfg.poll_interval_ms << "ms)\n" << std::flush;
                 }
             } else {

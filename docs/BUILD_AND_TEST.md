@@ -95,11 +95,17 @@ Run KeepAlive in the foreground:
 ./build-linux/keepalive
 ```
 
+For low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` states via sub-residency `clock_nanosleep` pacing while leaving CPU and iGPU headroom free):
+
+```bash
+./build-linux/keepalive --mode pulsed
+```
+
 Runtime controls:
 - `Ctrl+C` (`SIGINT`) or `SIGTERM` -- Stop all worker threads cleanly and exit.
 - `kill -USR1 <pid>` (`SIGUSR1`) -- Toggle manual pause (`0.0%` CPU) / resume.
 - `kill -HUP <pid>` (`SIGHUP`) -- Reload `config.json` from disk without restarting.
-- Optional overrides: `--config <path>`, `--mode continuous|pulsed`, `--allow-battery`, `--pause-on-start`, `--quiet`.
+- Optional overrides: `--config <path>`, `--mode continuous|pulsed`, `--pace-us <us>`, `--allow-battery`, `--pause-on-start`, `--quiet`.
 
 Live hardware checks on Linux:
 1. Confirm `C3`/`CC6` residency drops near `0%` on AC idle via `sudo cpupower monitor` or `sudo turbostat`.

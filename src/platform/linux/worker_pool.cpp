@@ -4,9 +4,16 @@
 
 #include <pthread.h>
 #include <sched.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
+#include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
 #include <string>
 
 namespace keepalive::platform::linux_backend {
@@ -39,6 +46,39 @@ std::vector<uint32_t> DetectAvailableCpuIds() {
     }
 
     return ids;
+}
+
+bool ReadUint32File(const std::filesystem::path& path, uint32_t& out) {
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        return false;
+    }
+    unsigned long long val = 0;
+    if (!(file >> val)) {
+        return false;
+    }
+    if (val > std::numeric_limits<uint32_t>::max()) {
+        val = std::numeric_limits<uint32_t>::max();
+    }
+    out = static_cast<uint32_t>(val);
+    return true;
+}
+
+void AddMicroseconds(struct timespec& ts, uint32_t us) noexcept {
+    const long ns_add = static_cast<long>(us % 1000000U) * 1000L;
+    ts.tv_sec += static_cast<time_t>(us / 1000000U);
+    ts.tv_nsec += ns_add;
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec += 1;
+        ts.tv_nsec -= 1000000000L;
+    }
+}
+
+bool TimespecPassed(const struct timespec& target, const struct timespec& now) noexcept {
+    if (now.tv_sec != target.tv_sec) {
+        return now.tv_sec > target.tv_sec;
+    }
+    return now.tv_nsec >= target.tv_nsec;
 }
 
 } // namespace
@@ -116,6 +156,51 @@ uint32_t LinuxWorkerPool::CoreCount() const {
     return core_count_;
 }
 
+void LinuxWorkerPool::SetPaceIntervalUs(uint32_t pace_us) {
+    pace_us_.store(pace_us, std::memory_order_relaxed);
+}
+
+uint32_t LinuxWorkerPool::PaceIntervalUs() const {
+    return pace_us_.load(std::memory_order_relaxed);
+}
+
+uint32_t LinuxWorkerPool::DetectRecommendedC1PaceUs() {
+    // Inspect CPU0 cpuidle states: find the smallest residency among deep states
+    // (latency >= 50 us, e.g., ACPI C2/C3 -> Zen 2 CC6) and pick ~40% of it so
+    // Linux's menu/teo cpuidle governor stays strictly in shallow C1.
+    const std::filesystem::path cpuidle_dir("/sys/devices/system/cpu/cpu0/cpuidle");
+    std::error_code ec;
+    uint32_t min_deep_residency_us = std::numeric_limits<uint32_t>::max();
+
+    if (std::filesystem::exists(cpuidle_dir, ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(cpuidle_dir, ec)) {
+            if (ec) {
+                break;
+            }
+            const std::filesystem::path dir = entry.path();
+            uint32_t latency = 0;
+            uint32_t residency = 0;
+            if (!ReadUint32File(dir / "latency", latency)) {
+                continue;
+            }
+            if (!ReadUint32File(dir / "residency", residency)) {
+                continue;
+            }
+            if (latency >= 50 && residency > 0) {
+                min_deep_residency_us = std::min(min_deep_residency_us, residency);
+            }
+        }
+    }
+
+    if (min_deep_residency_us == std::numeric_limits<uint32_t>::max()) {
+        return 250;
+    }
+
+    // Target ~35% of the shallowest deep-idle residency, clamped to [100, 350] us.
+    const uint32_t recommended = (min_deep_residency_us * 35U) / 100U;
+    return std::clamp<uint32_t>(recommended, 100U, 350U);
+}
+
 void LinuxWorkerPool::RunWorker(uint32_t cpu_id) {
     if (cpu_id < CPU_SETSIZE) {
         cpu_set_t cpuset;
@@ -131,6 +216,10 @@ void LinuxWorkerPool::RunWorker(uint32_t cpu_id) {
         // Fallback to lowest standard nice priority if SCHED_IDLE is restricted.
         (void)setpriority(PRIO_PROCESS, 0, 19);
     }
+
+    // Tighten per-thread timer slack so short C1-guard sleeps stay well below
+    // deep C-state (C2/C3) target residencies without kernel coalescing drift.
+    (void)prctl(PR_SET_TIMERSLACK, 10000UL, 0, 0, 0);
 
     std::string thread_name = "ka-cpu" + std::to_string(cpu_id);
     if (thread_name.size() > 15) {
@@ -152,9 +241,30 @@ void LinuxWorkerPool::RunWorker(uint32_t cpu_id) {
             }
         }
 
+        struct timespec next_wakeup{};
+        bool have_wakeup = false;
+
         while (active_.load(std::memory_order_acquire) &&
                !stopping_.load(std::memory_order_acquire)) {
-            core::RunWorkloadBatch(state, mode_.load(std::memory_order_relaxed));
+            const uint32_t pace_us = pace_us_.load(std::memory_order_relaxed);
+            if (pace_us == 0) {
+                have_wakeup = false;
+                core::RunWorkloadBatch(state, mode_.load(std::memory_order_relaxed));
+                continue;
+            }
+
+            // Execute a minimal scalar integer batch to confirm C0 wakeup, then
+            // sleep strictly shorter than deep C-state residency (staying in C1).
+            core::RunWorkloadBatch(state, core::WorkloadMode::Pulsed);
+
+            struct timespec now{};
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            if (!have_wakeup || TimespecPassed(next_wakeup, now)) {
+                next_wakeup = now;
+                have_wakeup = true;
+            }
+            AddMicroseconds(next_wakeup, pace_us);
+            (void)clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_wakeup, nullptr);
         }
     }
 }
