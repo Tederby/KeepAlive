@@ -940,7 +940,7 @@ void MainWindow::PaintWindow(HDC hdc) {
     DrawRegistrationCrosshair(mem_dc, Scale(474), Scale(385), Scale(2), palette_.border_strong);
 
 #ifndef KEEPALIVE_VERSION_STRING
-#define KEEPALIVE_VERSION_STRING "0.2.0"
+#define KEEPALIVE_VERSION_STRING "0.3.0"
 #endif
     const std::wstring footer_meta =
         L"v" + Utf8ToWide(KEEPALIVE_VERSION_STRING) + L" // PID " + std::to_wstring(host_info_.process_id);

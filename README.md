@@ -1,6 +1,6 @@
 # KeepAlive
 
-KeepAlive is a lightweight, 100% user-mode C++20 system tray utility with a minimalist native Windows UI. It keeps every logical CPU core out of deep idle (`CC6`) during AC idle and light desktop usage using ultra-light register-bound integer ALU work at `IDLE` OS priority, while pausing cleanly to `0.0%` CPU during whitelisted games, fullscreen 3D applications, battery operation, or manual pause.
+KeepAlive is a lightweight, 100% user-mode C++20 utility for Windows 11 (native Win32 system tray UI) and Linux (headless CLI/daemon). It keeps every logical CPU core out of deep idle (`CC6`) during AC idle and light desktop usage using ultra-light register-bound integer ALU work at lowest OS priority, while pausing cleanly to `0.0%` CPU during whitelisted games, fullscreen 3D applications, battery operation, or manual pause.
 
 ## Key Characteristics
 
@@ -19,6 +19,17 @@ cmake --build build
 ```
 
 Run `build\keepalive.exe` to start. On first launch, `config.json` is automatically generated in the same directory as the executable.
+
+## Quick Build (Linux, GCC + CMake + Ninja)
+
+```bash
+cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-linux
+./build-linux/keepalive_core_tests
+./build-linux/keepalive --mode pulsed
+```
+
+On Linux APUs, `--mode pulsed` uses auto-tuned C1-only `clock_nanosleep` pacing strictly below deep `C2`/`C3` (`CC6`) residencies so CPU and integrated GPU headroom stay free while `C2`/`C3` remain `0.00%`.
 
 ## Documentation
 

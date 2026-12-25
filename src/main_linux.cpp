@@ -21,7 +21,7 @@
 #include <vector>
 
 #ifndef KEEPALIVE_VERSION_STRING
-#define KEEPALIVE_VERSION_STRING "0.2.0"
+#define KEEPALIVE_VERSION_STRING "0.3.0"
 #endif
 
 namespace {

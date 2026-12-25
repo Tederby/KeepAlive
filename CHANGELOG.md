@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Added
 - Native Linux headless CLI/daemon backend (`src/platform/linux/` and `src/main_linux.cpp`) implementing `IWorkerPool` (`pthread_setaffinity_np`, `SCHED_IDLE`, `std::condition_variable` zero-CPU pause), `IPowerMonitor` (`/sys/class/power_supply/*` scanning `Mains` and system `Battery` devices), and `IProcessMonitor` (`/proc/<pid>/comm` and `/proc/<pid>/cmdline` with Wine/Proton wrapper argument matching).
 - Linux C1-only timer-paced keepalive mode (`--mode pulsed` auto-tunes sleep interval from `/sys/devices/system/cpu/cpu0/cpuidle/` strictly below deep C2/C3 residencies; manual override via `--pace-us <us>`) to block `C2`/`C3` (`CC6`) while keeping package power low and avoiding APU iGPU power-budget contention.
