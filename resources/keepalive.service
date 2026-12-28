@@ -4,7 +4,7 @@ After=default.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/keepalive --mode pulsed
+ExecStart=%h/.local/bin/keepalive
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3

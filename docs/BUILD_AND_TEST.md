@@ -100,13 +100,13 @@ Inspect detected CPU cores, `/sys/class/power_supply` AC/battery status, and pol
 ./build-linux/keepalive --check
 ```
 
-Run KeepAlive in the foreground:
+Run KeepAlive in the foreground (defaults to `continuous` mode, `100% C0` across all logical cores):
 
 ```bash
 ./build-linux/keepalive
 ```
 
-For low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` states via sub-residency `clock_nanosleep` pacing while leaving CPU and iGPU headroom free):
+For experimental low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` states via sub-residency `clock_nanosleep` pacing while leaving CPU and iGPU headroom free, though it still allows `C0`/`C1` and single-core boost transitions):
 
 ```bash
 ./build-linux/keepalive --mode pulsed
@@ -117,7 +117,7 @@ For low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` stat
 Detach KeepAlive into a background POSIX daemon (double-fork + `setsid()`, synced startup check):
 
 ```bash
-./build-linux/keepalive -d --mode pulsed --log-file /tmp/keepalive.log
+./build-linux/keepalive -d --log-file /tmp/keepalive.log
 ```
 
 Manage the running daemon without looking up PIDs manually:

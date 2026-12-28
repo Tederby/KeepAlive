@@ -26,18 +26,18 @@ Run `build\keepalive.exe` to start. On first launch, `config.json` is automatica
 cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-linux
 ./build-linux/keepalive_core_tests
-./build-linux/keepalive --mode pulsed
+./build-linux/keepalive
 ```
 
 To detach and run in the background as a POSIX daemon (with built-in control commands):
 
 ```bash
-./build-linux/keepalive -d --mode pulsed --log-file /tmp/keepalive.log
+./build-linux/keepalive -d --log-file /tmp/keepalive.log
 ./build-linux/keepalive --status
 ./build-linux/keepalive --stop
 ```
 
-On Linux APUs, `--mode pulsed` uses auto-tuned C1-only `clock_nanosleep` pacing strictly below deep `C2`/`C3` (`CC6`) residencies so CPU and integrated GPU headroom stay free while `C2`/`C3` remain `0.00%`.
+`continuous` (`100% C0` on all logical cores at `SCHED_IDLE` priority) is the recommended default on both Windows and Linux for maximum stability against Zen 2 low-load and boost-transient resets. An optional experimental `--mode pulsed` mode is also available on Linux for C1-only `clock_nanosleep` pacing when APU/iGPU power headroom is prioritized over full `C0` locking.
 
 ## Documentation
 

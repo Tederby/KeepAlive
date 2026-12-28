@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Set Linux `resources/keepalive.service`, `README.md`, and `docs/` usage defaults back to `continuous` mode (`100% C0`) for maximum Zen 2 stability, documenting Linux `pulsed` C1-only pacing as an optional experimental mode.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
