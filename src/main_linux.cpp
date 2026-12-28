@@ -139,7 +139,7 @@ void PrintUsage(const char* argv0) {
         << "Usage: " << argv0 << " [options]\n\n"
         << "Options:\n"
         << "  -c, --config <path>             Path to config.json (default: alongside binary)\n"
-        << "      --mode <continuous|pulsed>  Override workload mode (pulsed uses C1-only timer pacing on Linux)\n"
+        << "      --mode <continuous|relax|pulsed>  Override workload mode (relax = low-power C0 PAUSE; pulsed = exp. C1 pacing)\n"
         << "      --pace-us <us>              Override Linux worker sleep pacing in microseconds (0 = pure C0 spin)\n"
         << "      --allow-battery             Allow keepalive on battery power for this session\n"
         << "      --pause-on-start            Start in manual paused state (0.0% CPU)\n"
@@ -227,16 +227,18 @@ bool ParseCli(int argc, char** argv, CliOptions& opts, std::string& error_out) {
             opts.pid_file = argv[++i];
         } else if (arg == "--mode") {
             if (i + 1 >= argc) {
-                error_out = "Missing value for --mode (expected 'continuous' or 'pulsed')";
+                error_out = "Missing value for --mode (expected 'continuous', 'relax', or 'pulsed')";
                 return false;
             }
             const std::string mode_val = keepalive::core::ToLowerAscii(argv[++i]);
             if (mode_val == "continuous") {
                 opts.mode_override = keepalive::core::WorkloadMode::Continuous;
+            } else if (mode_val == "relax") {
+                opts.mode_override = keepalive::core::WorkloadMode::Relax;
             } else if (mode_val == "pulsed") {
                 opts.mode_override = keepalive::core::WorkloadMode::Pulsed;
             } else {
-                error_out = "Invalid --mode value: " + mode_val + " (expected 'continuous' or 'pulsed')";
+                error_out = "Invalid --mode value: " + mode_val + " (expected 'continuous', 'relax', or 'pulsed')";
                 return false;
             }
         } else if (arg == "--pace-us") {

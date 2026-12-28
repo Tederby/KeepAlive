@@ -365,11 +365,23 @@ std::string ToLowerAscii(std::string_view text) {
 }
 
 std::string WorkloadModeToString(WorkloadMode mode) {
-    return mode == WorkloadMode::Pulsed ? "pulsed" : "continuous";
+    switch (mode) {
+        case WorkloadMode::Relax:
+            return "relax";
+        case WorkloadMode::Pulsed:
+            return "pulsed";
+        case WorkloadMode::Continuous:
+        default:
+            return "continuous";
+    }
 }
 
 WorkloadMode WorkloadModeFromString(std::string_view text) {
-    if (ToLowerAscii(text) == "pulsed") {
+    const std::string lower = ToLowerAscii(text);
+    if (lower == "relax") {
+        return WorkloadMode::Relax;
+    }
+    if (lower == "pulsed") {
         return WorkloadMode::Pulsed;
     }
     return WorkloadMode::Continuous;

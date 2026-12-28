@@ -37,7 +37,10 @@ To detach and run in the background as a POSIX daemon (with built-in control com
 ./build-linux/keepalive --stop
 ```
 
-`continuous` (`100% C0` on all logical cores at `SCHED_IDLE` priority) is the recommended default on both Windows and Linux for maximum stability against Zen 2 low-load and boost-transient resets. An optional experimental `--mode pulsed` mode is also available on Linux for C1-only `clock_nanosleep` pacing when APU/iGPU power headroom is prioritized over full `C0` locking.
+`continuous` (`100% C0` on all logical cores at `SCHED_IDLE` priority) is the recommended default on both Windows and Linux for maximum stability against Zen 2 low-load and boost-transient resets. Two additional modes are supported:
+
+- `--mode relax`: Pure `C0` `PAUSE`-dominated loop (`0%` `C1`/`C2`/`C3`, zero OS sleep, zero timer overhead) that lowers dynamic CPU power and temperatures significantly when paired with disabled/capped CPU boost (`boost=0` on Linux), leaving APU package power headroom free for the integrated GPU.
+- `--mode pulsed`: Optional experimental Linux C1-only `clock_nanosleep` pacing mode.
 
 ## Documentation
 

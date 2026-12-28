@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- `relax` workload mode (`WorkloadMode::Relax`, `--mode relax` on Linux and `"workload_mode": "relax"` in `config.json`) implementing a `PAUSE`-dominated `100% C0` loop (`0%` `C1`/`C2`/`C3`, zero OS sleep, zero timer/HPET wakeups) to minimize dynamic CPU power draw and preserve APU iGPU headroom when CPU boost is capped or disabled.
+
 ### Changed
 - Set Linux `resources/keepalive.service`, `README.md`, and `docs/` usage defaults back to `continuous` mode (`100% C0`) for maximum Zen 2 stability, documenting Linux `pulsed` C1-only pacing as an optional experimental mode.
 

@@ -106,7 +106,13 @@ Run KeepAlive in the foreground (defaults to `continuous` mode, `100% C0` across
 ./build-linux/keepalive
 ```
 
-For experimental low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` states via sub-residency `clock_nanosleep` pacing while leaving CPU and iGPU headroom free, though it still allows `C0`/`C1` and single-core boost transitions):
+For low-power `100% C0` protection (zero `C1`/`C2`/`C3`, zero timer/HPET wakeups) using `PAUSE`-dominated loops -- ideal when CPU boost is disabled/capped on shared-PPT APUs to keep integrated GPU clocks free:
+
+```bash
+./build-linux/keepalive --mode relax
+```
+
+For experimental low-power C1-only protection on Linux APUs (blocks deep `C2`/`C3` `CC6` states via sub-residency `clock_nanosleep` pacing, though it still allows `C0`/`C1` and single-core boost transitions):
 
 ```bash
 ./build-linux/keepalive --mode pulsed
@@ -149,7 +155,7 @@ Runtime controls:
 - `Ctrl+C` (`SIGINT`) or `SIGTERM` -- Stop all worker threads cleanly and exit.
 - `kill -USR1 <pid>` (`SIGUSR1`) or `--toggle-pause` -- Toggle manual pause (`0.0%` CPU) / resume.
 - `kill -HUP <pid>` (`SIGHUP`) or `--reload` -- Reload `config.json` from disk without restarting.
-- Optional overrides: `--config <path>`, `--mode continuous|pulsed`, `--pace-us <us>`, `--allow-battery`, `--pause-on-start`, `--quiet`.
+- Optional overrides: `--config <path>`, `--mode continuous|relax|pulsed`, `--pace-us <us>`, `--allow-battery`, `--pause-on-start`, `--quiet`.
 
 Live hardware checks on Linux:
 1. Confirm `C3`/`CC6` residency drops near `0%` on AC idle via `sudo cpupower monitor` or `sudo turbostat`.

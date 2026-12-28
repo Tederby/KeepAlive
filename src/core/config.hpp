@@ -9,6 +9,7 @@ namespace keepalive::core {
 
 enum class WorkloadMode {
     Continuous,
+    Relax,
     Pulsed
 };
 

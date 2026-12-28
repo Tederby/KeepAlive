@@ -70,6 +70,18 @@ void TestConfigJsonRoundtripAndPartialParse() {
     EXPECT(parsed.game_whitelist.size() == original.game_whitelist.size());
     EXPECT(parsed.game_whitelist.back() == "Custom Game.exe");
 
+    // Relax mode serialization/deserialization roundtrip
+    {
+        Config relax_cfg = DefaultConfig();
+        relax_cfg.workload_mode = WorkloadMode::Relax;
+        std::string relax_json = SerializeConfig(relax_cfg);
+        Config relax_parsed;
+        EXPECT(ParseConfig(relax_json, relax_parsed, &err));
+        EXPECT(relax_parsed.workload_mode == WorkloadMode::Relax);
+        EXPECT(WorkloadModeToString(WorkloadMode::Relax) == "relax");
+        EXPECT(WorkloadModeFromString("RELAX") == WorkloadMode::Relax);
+    }
+
     // Partial JSON keeps defaults and clamps out-of-range values
     Config partial;
     EXPECT(ParseConfig("{\"poll_interval_ms\": 10, \"unknown_field\": [1, 2, true]}", partial, &err));
@@ -235,6 +247,10 @@ void TestWorkloadExecution() {
     uint64_t state = 0x123456789ABCDEF0ULL;
     uint64_t before = state;
     RunWorkloadBatch(state, WorkloadMode::Continuous);
+    EXPECT(state != 0 && state != before);
+
+    before = state;
+    RunWorkloadBatch(state, WorkloadMode::Relax);
     EXPECT(state != 0 && state != before);
 
     before = state;

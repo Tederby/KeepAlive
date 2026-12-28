@@ -40,6 +40,17 @@ void RunWorkloadBatch(uint64_t& state, WorkloadMode mode) noexcept {
             x ^= x << 17;
             KeepInRegister(x);
         }
+    } else if (mode == WorkloadMode::Relax) {
+        // Low-switching C0 mode: keeps core strictly in C0 (0% C1/C2/C3,
+        // zero OS sleep) using x86 PAUSE hints to minimize dynamic ALU power
+        // when CPU boost is capped or disabled.
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        KeepInRegister(x);
+        for (int i = 0; i < 4096; ++i) {
+            CpuRelax();
+        }
     } else {
         // Experimental pulsed mode: shorter integer bursts interleaved with
         // x86 PAUSE hints to test lower package power draw.
